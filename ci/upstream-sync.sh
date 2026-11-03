@@ -15,7 +15,7 @@ if [ "$BASE" = "$NEW" ]; then echo "Already up to date with Jellyfin ($NEW)."; e
 COUNT="$(git rev-list --count "$BASE..$NEW")"
 echo "Jellyfin has $COUNT new change(s) since ${BASE:0:7}:"
 git log --oneline "$BASE..$NEW" | head -50
-if ! git diff --binary "$BASE" "$NEW" | git apply --3way --index --whitespace=nowarn; then
+if ! git diff --binary "$BASE" "$NEW" -- . ":!.github" ":!fastlane" | git apply --3way --index --whitespace=nowarn; then
   echo
   echo "These files need a hand merge (Jellyfin and Jelly Cinema both changed them):"
   git diff --name-only --diff-filter=U || true

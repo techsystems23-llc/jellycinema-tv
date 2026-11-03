@@ -179,6 +179,7 @@ class HomeFragment : Fragment() {
 						}
 						.fillMaxWidth()
 						.weight(1f),
+					maxLifecycle = Lifecycle.State.RESUMED,
 					onUpdate = { fragment ->
 						rowsSupportFragment = fragment
 					}
