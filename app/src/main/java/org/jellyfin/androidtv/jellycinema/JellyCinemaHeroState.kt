@@ -28,6 +28,9 @@ class JellyCinemaHeroState {
 	/** The card the person is on right now (preview switches to it after a short pause). */
 	val selected = MutableStateFlow<BaseItemDto?>(null)
 
+	/** The row the person is on in Home (0 = the first row); the banner shrinks further down. */
+	val rowIndex = MutableStateFlow(0)
+
 	private val _theater = MutableStateFlow(false)
 	val theater = _theater.asStateFlow()
 

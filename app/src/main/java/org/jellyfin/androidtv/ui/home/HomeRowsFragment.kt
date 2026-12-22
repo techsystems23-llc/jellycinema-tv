@@ -107,9 +107,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			}
 
 			// Jelly Cinema rows load in the background (not holding up Jellyfin's own rows); they slot in
-			// when ready: Top 10 / seasonal / Picks at the top, the discover rows after Recently Added.
+			// when ready. Every row is labelled with its kind and Home is sorted into the plugin's order
+			// (HomeOrder) after each batch arrives, so a slow or empty row can't push another out of place.
 			runCatching { jellyCinema.ensureConfig() }
-			val topJob = async { runCatching { jellyCinema.loadTopRows(currentUser) }.onFailure { Timber.w(it, "Jelly Cinema top rows failed") }.getOrDefault(emptyList()) }
+			val topJob = async { runCatching { jellyCinema.loadTopRows(currentUser) }.onFailure { Timber.w(it, "Jelly Cinema top rows failed") }.getOrDefault(org.jellyfin.androidtv.jellycinema.JellyCinemaTopRows.EMPTY) }
 			val discoverJob = async { runCatching { jellyCinema.loadDiscoverRows(currentUser) }.onFailure { Timber.w(it, "Jelly Cinema rows failed") }.getOrDefault(emptyList()) }
 
 			// Start out with default sections
@@ -118,10 +119,8 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			// Check for coroutine cancellation
 			if (!isActive) return@launch
 
-			// The same rows, in the same order, as the Jelly Cinema home page on the web
-			// (made by the app itself, so no Home Screen Sections plugin is needed):
-			// My Media, Continue Watching, Next Up, Recently Added Movies/Shows, then (added later)
-			// Because You Watched, genre rows, Collections, Watch Again.
+			// The same rows as the Jelly Cinema home page on the web (made by the app itself, so no
+			// Home Screen Sections plugin is needed); sortHome puts them in the plugin's order.
 			val rows = mutableListOf<HomeFragmentRow>()
 			val views = try {
 				userViewsRepository.views.first()
@@ -145,20 +144,23 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			}
 			rows.add(HomeFragmentViewsRow(small = false))
 			rows.add(helper.loadResumeVideo())
-			rows.add(helper.loadNextUp())
-			rows.add(helper.loadRecentlyAdded(views))
-			val extraRows = mutableListOf<HomeFragmentRow>()
-			if (HomeSectionType.RESUME_AUDIO in homesections) extraRows.add(helper.loadResumeAudio())
+			val resumeAudio = if (HomeSectionType.RESUME_AUDIO in homesections) helper.loadResumeAudio() else null
+			val nextUp = helper.loadNextUp()
+			// Recently Added in <library>: at the very bottom of Home (rows.recentlyAddedLast), or after Watch Again
+			val recentlyAddedLast = jellyCinema.config.recentlyAddedLast
+			val recentlyAdded = helper.loadRecentlyAdded(views)
+			val liveTvRows = mutableListOf<HomeFragmentRow>()
 			if (HomeSectionType.LIVE_TV in homesections && currentUser.policy?.enableLiveTvAccess == true) {
-				extraRows.add(HomeFragmentLiveTVRow(requireActivity(), userRepository))
-				extraRows.add(helper.loadOnNow())
+				liveTvRows.add(HomeFragmentLiveTVRow(requireActivity(), userRepository))
+				liveTvRows.add(helper.loadOnNow())
 			}
 
 			@Suppress("UNCHECKED_CAST")
 			val rowsAdapter = adapter as MutableObjectAdapter<Row>
 			// Kids' Home: bigger posters
 			val cardPresenter = if (jellyCinema.config.kidsHome) CardPresenter(true, 150) else CardPresenter()
-			var topIndex = 0
+			val ctx = requireContext()
+			fun HomeFragmentRow.addAs(kind: Int) = tagRows(rowsAdapter, kind) { addToRowsAdapter(ctx, cardPresenter, rowsAdapter) }
 
 			// Top 10 / Halloween / Picks usually arrive within a second or so: give them a moment, so they can
 			// simply go first. If they take longer, Jellyfin's rows show first and they slot in above.
@@ -172,10 +174,15 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			withContext(Dispatchers.Main) {
 				notificationsRow.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter)
 				nowPlaying.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter)
-				topIndex = rowsAdapter.size()
-				earlyTop?.let { list -> list.forEach { it.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter) }; topAdded = true }
-				for (row in rows) row.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter)
-				for (row in extraRows) row.addToRowsAdapter(requireContext(), cardPresenter, rowsAdapter)
+				earlyTop?.head?.forEach { it.addAs(HomeOrder.HEAD) }
+				rows[0].addAs(HomeOrder.MY_MEDIA)
+				rows[1].addAs(HomeOrder.RESUME)
+				resumeAudio?.addAs(HomeOrder.RESUME_AUDIO)
+				nextUp.addAs(HomeOrder.NEXT_UP)
+				earlyTop?.let { top -> top.middle.forEach { it.addAs(HomeOrder.MIDDLE) }; topAdded = true }
+				for (row in liveTvRows) row.addAs(HomeOrder.OTHER)
+				recentlyAdded.addAs(if (recentlyAddedLast) HomeOrder.LATEST_LAST else HomeOrder.LATEST)
+				sortHome(rowsAdapter, toTop = false)
 
 				// Wire up Live TV sibling rows so the On Now row removes the buttons row when empty
 				for (i in 0 until rowsAdapter.size()) {
@@ -190,33 +197,22 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 					?: run { org.jellyfin.androidtv.jellycinema.JellyCinemaIntroState.homeRowsShown.value = true }
 			}
 
-			// Top 10, Halloween, Picks: first on the page (if they weren't ready in time above)
-			val top = if (topAdded) emptyList() else topJob.await()
-			if (isActive && top.isNotEmpty()) withContext(Dispatchers.Main) {
-				val keep = selectedPosition
-				var at = topIndex
-				for (row in top) if (row.addAt(requireContext(), cardPresenter, rowsAdapter, at)) at++
-				// Rows added above the current one make the list scroll down to keep the old row in place,
-				// which would hide Top 10 above the banner. Show the page from the top again unless the person
-				// is already browsing further down.
-				if (at > topIndex) {
-					if (keep > topIndex) setSelectedPosition(keep + (at - topIndex), false)
-					else {
-						// after the list has taken the new rows in (next layout pass), go back to the top
-						verticalGridView?.post {
-							setSelectedPosition(0, false)
-							verticalGridView?.scrollToPosition(0)
-						}
-					}
-				}
+			// Top 10 / New Arrivals and seasonal / Picks, if they weren't ready in time above
+			val top = if (topAdded) org.jellyfin.androidtv.jellycinema.JellyCinemaTopRows.EMPTY else topJob.await()
+			if (isActive && !top.isEmpty) withContext(Dispatchers.Main) {
+				// Rows added above the current one would scroll the list down and hide Top 10 above the banner:
+				// show the page from the top again unless the person is already browsing further down.
+				val atTop = isAtTop(rowsAdapter)
+				top.head.forEach { it.addAs(HomeOrder.HEAD) }
+				top.middle.forEach { it.addAs(HomeOrder.MIDDLE) }
+				sortHome(rowsAdapter, toTop = atTop)
 			}
 
-			// Because You Watched, genres, Collections, Watch Again: after Jellyfin's rows
+			// Because You Watched, genres, Collections, Watch Again
 			val discover = discoverJob.await()
 			if (isActive) withContext(Dispatchers.Main) {
-				val at = (rowsAdapter.size() - extraRowsInAdapter(rowsAdapter, extraRows.size)).coerceAtLeast(topIndex)
-				var i = at
-				for (row in discover) if (row.addAt(requireContext(), cardPresenter, rowsAdapter, i)) i++
+				discover.forEach { it.addAs(HomeOrder.DISCOVER) }
+				sortHome(rowsAdapter, toTop = false)
 			}
 		}
 
@@ -254,9 +250,66 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		mediaManager.addAudioEventListener(this)
 	}
 
-	/** Audio / Live TV rows sit at the very end; the discover rows go just before them. */
-	private fun extraRowsInAdapter(rowsAdapter: MutableObjectAdapter<Row>, count: Int): Int =
-		if (count == 0) 0 else count.coerceAtMost(rowsAdapter.size())
+	/**
+	 * Home row order, the same as the Jelly Cinema plugin (HOME_ORDER in jellycinema-home.js):
+	 * Top 10 Movies, Top 10 Shows, New Arrivals, My Media, Continue Watching, Continue Listening, Next Up,
+	 * seasonal rows, Picks, Because You Watched, genres, Collections, Watch Again, Recently Added (when it isn't
+	 * last), other rows (Live TV), and Recently Added in <library> at the very bottom (rows.recentlyAddedLast).
+	 * Rows without a kind (notifications, now playing) stay on top. Rows of the same kind keep their order.
+	 */
+	private object HomeOrder {
+		const val HEAD = 1 // Top 10 Movies, Top 10 Shows, New Arrivals
+		const val MY_MEDIA = 2
+		const val RESUME = 3
+		const val RESUME_AUDIO = 4
+		const val NEXT_UP = 5
+		const val MIDDLE = 6 // seasonal rows, Picks
+		const val DISCOVER = 7 // Because You Watched, genres, Collections, Watch Again
+		const val LATEST = 8 // Recently Added in <library>, when not at the very bottom
+		const val OTHER = 9 // Live TV
+		const val LATEST_LAST = 10
+	}
+
+	private val rowKinds = java.util.IdentityHashMap<Row, Int>()
+
+	/** Runs [add] and labels every row it put on the page with [kind]. */
+	private fun tagRows(rowsAdapter: MutableObjectAdapter<Row>, kind: Int, add: () -> Unit) {
+		val before = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Row, Boolean>())
+		for (row in rowsAdapter) before.add(row)
+		add()
+		for (row in rowsAdapter) if (row !in before) rowKinds[row] = kind
+	}
+
+	/** True when nothing below the first row of content is highlighted (the person hasn't started browsing). */
+	private fun isAtTop(rowsAdapter: MutableObjectAdapter<Row>): Boolean {
+		val first = (0 until rowsAdapter.size()).firstOrNull { rowsAdapter.get(it)?.let(rowKinds::containsKey) == true }
+			?: return true
+		return selectedPosition <= first
+	}
+
+	/** Puts Home back in [HomeOrder], keeping the highlighted row highlighted (or going to the top when [toTop]). */
+	private fun sortHome(rowsAdapter: MutableObjectAdapter<Row>, toTop: Boolean) {
+		val current = rowsAdapter.toList()
+		val want = current.withIndex()
+			.sortedWith(compareBy({ rowKinds[it.value] ?: 0 }, { it.index }))
+			.map { it.value }
+		val changed = current.indices.any { current[it] !== want[it] }
+		if (changed) {
+			val selected = current.getOrNull(selectedPosition)
+			rowsAdapter.replaceAll(want, areItemsTheSame = { a, b -> a === b }, areContentsTheSame = { a, b -> a === b })
+			if (!toTop && selected != null) {
+				val i = want.indexOfFirst { it === selected }
+				if (i >= 0 && i != selectedPosition) setSelectedPosition(i, false)
+			}
+		}
+		if (toTop && changed) {
+			// after the list has taken the new rows in (next layout pass), go back to the top
+			verticalGridView?.post {
+				setSelectedPosition(0, false)
+				verticalGridView?.scrollToPosition(0)
+			}
+		}
+	}
 
 	override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
 		super.onViewCreated(view, savedInstanceState)
@@ -355,6 +408,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			rowViewHolder: RowPresenter.ViewHolder?,
 			row: Row?,
 		) {
+			heroState.rowIndex.value = selectedPosition.coerceAtLeast(0)
 			if (item !is BaseRowItem) {
 				currentItem = null
 				heroState.selected.value = null

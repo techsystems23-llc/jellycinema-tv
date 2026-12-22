@@ -88,11 +88,25 @@ data class JellyCinemaConfig(
 	val genreRowCount: Int = 5,
 	val collectionsEnabled: Boolean = true,
 	val watchAgainEnabled: Boolean = true,
+	/** New Arrivals: the newest movies and shows from every library the person can see, under Top 10. */
+	val newArrivalsEnabled: Boolean = true,
+	val newArrivalsTitle: String? = null,
+	val newArrivalsCount: Int = 20,
 	val continueWatchingHideAfterDays: Int = 90,
 	/** Kids' Home: bigger posters and no trailers (accounts with a rating limit, or set in Settings). */
 	val kidsHome: Boolean = false,
 	/** Lighter effects for low-memory TV boxes (no picture zoom, fewer falling leaves, 720p trailers). */
 	val lightMode: Boolean = false,
+	/** Seasonal effects use real leaf and snowflake pictures (false: the drawn shapes). */
+	val seasonPhotoArt: Boolean = true,
+	/** The banner keeps shrinking as you go down the rows, so at least two rows of posters fit. */
+	val bannerShrink: Boolean = true,
+	/** Jellyfin's "Recently Added in ..." rows at the very bottom of Home. */
+	val recentlyAddedLast: Boolean = true,
+	/** Frosted Skip Intro / Up Next cards in the player. */
+	val playbackOverlays: Boolean = true,
+	/** Movie / show pages: rounded poster, white Play pill and round buttons that turn red when highlighted. */
+	val detailPolish: Boolean = true,
 )
 
 /** A seasonal row: titles with any of [tags] between [from] and [to] (month-day, inclusive). */
@@ -256,6 +270,14 @@ class JellyCinemaRepository(private val api: ApiClient) {
 			picksMinScore = picks?.get("minScore").d() ?: d.picksMinScore,
 			picksUnwatchedOnly = picks?.get("unwatchedOnly").b() ?: d.picksUnwatchedOnly,
 			seasonsEnabled = seasons?.get("enabled").b() ?: d.seasonsEnabled,
+			seasonPhotoArt = seasons?.get("photoArt").b() ?: d.seasonPhotoArt,
+			bannerShrink = banner?.get("shrink").b() ?: d.bannerShrink,
+			recentlyAddedLast = root.obj("rows")?.get("recentlyAddedLast").b() ?: d.recentlyAddedLast,
+			newArrivalsEnabled = root.obj("newArrivals")?.get("enabled").b() ?: d.newArrivalsEnabled,
+			newArrivalsTitle = root.obj("newArrivals")?.get("title").s()?.takeIf { it.isNotBlank() },
+			newArrivalsCount = root.obj("newArrivals")?.get("count").i()?.coerceIn(5, 50) ?: d.newArrivalsCount,
+			playbackOverlays = root.obj("playback")?.get("overlays").b() ?: d.playbackOverlays,
+			detailPolish = root.obj("detail")?.let { it["polish"].b() ?: it["bigButtons"].b() } ?: d.detailPolish,
 			continueWatchingHideAfterDays = root.obj("continueWatching")?.get("hideAfterDays").i() ?: d.continueWatchingHideAfterDays,
 		)
 	}
@@ -561,6 +583,32 @@ class JellyCinemaRepository(private val api: ApiClient) {
 	}
 
 	/** Movies and shows this person finished, most recent first. */
+	/**
+	 * New Arrivals: the newest movies and shows across every library this person may open, newest first.
+	 * Shows get one card each; a show with new episodes moves to the front (like Jellyfin's Recently Added).
+	 */
+	suspend fun newArrivals(count: Int = config.newArrivalsCount): List<BaseItemDto> = withContext(Dispatchers.IO) {
+		runCatching {
+			val latest = api.userLibraryApi.getLatestMedia(
+				includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.EPISODE), groupItems = true,
+				limit = count * 3, fields = cardFields, enableUserData = true, imageTypeLimit = 1,
+			).content
+			// in order: a movie stays as it is, an episode (or a group of them) stands for its show
+			val order = latest.mapNotNull { item ->
+				when (item.type) {
+					BaseItemKind.MOVIE, BaseItemKind.SERIES -> item.id
+					BaseItemKind.EPISODE, BaseItemKind.SEASON -> item.seriesId
+					else -> null
+				}
+			}.distinct().take(count)
+			val known = latest.filter { it.type == BaseItemKind.MOVIE || it.type == BaseItemKind.SERIES }.associateBy { it.id }
+			val missing = order.filter { it !in known }
+			val shows = if (missing.isEmpty()) emptyMap() else
+				api.itemsApi.getItems(ids = missing, fields = cardFields, enableUserData = true).content.items.associateBy { it.id }
+			order.mapNotNull { known[it] ?: shows[it] }
+		}.onFailure { Timber.w(it, "New Arrivals failed") }.getOrDefault(emptyList())
+	}
+
 	suspend fun watchAgain(): List<BaseItemDto> = withContext(Dispatchers.IO) {
 		runCatching {
 			api.itemsApi.getItems(

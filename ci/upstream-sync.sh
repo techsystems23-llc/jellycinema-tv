@@ -14,7 +14,7 @@ NEW="$(git rev-parse "jellyfin-upstream/$BRANCH")"
 if [ "$BASE" = "$NEW" ]; then echo "Already up to date with Jellyfin ($NEW)."; exit 2; fi
 COUNT="$(git rev-list --count "$BASE..$NEW")"
 echo "Jellyfin has $COUNT new change(s) since ${BASE:0:7}:"
-git log --oneline "$BASE..$NEW" | head -50
+git log --oneline -n 50 "$BASE..$NEW"
 if ! git diff --binary "$BASE" "$NEW" -- . ":!.github" ":!fastlane" | git apply --3way --index --whitespace=nowarn; then
   echo
   echo "These files need a hand merge (Jellyfin and Jelly Cinema both changed them):"
@@ -26,5 +26,5 @@ echo "$NEW" > UPSTREAM_BASE
 git add UPSTREAM_BASE
 git commit --quiet -m "Bring in Jellyfin Android TV changes up to ${NEW:0:7} ($COUNT change(s))
 
-$(git log --format='- %s' "$BASE..$NEW" | head -40)"
+$(git log --format='- %s' -n 40 "$BASE..$NEW")"
 echo "Committed: $(git log -1 --format=%s)"

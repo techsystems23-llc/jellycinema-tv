@@ -39,28 +39,47 @@ class JellyCinemaStaticRow(
 	}
 }
 
-/** The rows shown above Jellyfin's own rows: Top 10, seasonal, Picks (quick to load). */
-suspend fun JellyCinemaRepository.loadTopRows(user: UserDto): List<JellyCinemaStaticRow> = coroutineScope {
+/**
+ * Jelly Cinema's quick rows, in two groups (Home row order, same as the plugin 1.0.14.0):
+ * [head] = Top 10 Movies, Top 10 Shows, New Arrivals (above My Media / Continue Watching / Next Up);
+ * [middle] = seasonal rows and Picks (right after Next Up).
+ */
+class JellyCinemaTopRows(val head: List<JellyCinemaStaticRow>, val middle: List<JellyCinemaStaticRow>) {
+	val isEmpty get() = head.isEmpty() && middle.isEmpty()
+
+	companion object {
+		val EMPTY = JellyCinemaTopRows(emptyList(), emptyList())
+	}
+}
+
+suspend fun JellyCinemaRepository.loadTopRows(user: UserDto): JellyCinemaTopRows = coroutineScope {
 	val cfg = config
 	val seasonalJob = async { withTimeoutOrNull(10_000) { seasonal() }.orEmpty() }
 	val picksJob = async { withTimeoutOrNull(10_000) { picks() }.orEmpty() }
+	val newJob = async { if (!cfg.newArrivalsEnabled) emptyList() else withTimeoutOrNull(10_000) { newArrivals() }.orEmpty() }
 	val topJob = async {
 		if (!cfg.top10Enabled) return@async emptyList<BaseItemDto>() to emptyList()
 		withTimeoutOrNull(10_000) { top10(user.id) } ?: (emptyList<BaseItemDto>() to emptyList())
 	}
 	val (movies, shows) = topJob.await()
-	buildList {
+	val head = buildList {
 		if (movies.size >= cfg.top10MinTitles) add(top10Row(JellyCinemaSettings.title(cfg.top10MoviesTitle, "Top 10 Movies This Week", org.jellyfin.androidtv.R.string.jc_row_top10_movies), movies))
 		if (shows.size >= cfg.top10MinTitles) add(top10Row(JellyCinemaSettings.title(cfg.top10ShowsTitle, "Top 10 Shows This Week", org.jellyfin.androidtv.R.string.jc_row_top10_shows), shows))
+		newJob.await().takeIf { it.size >= 3 }?.let {
+			add(JellyCinemaStaticRow(JellyCinemaSettings.title(cfg.newArrivalsTitle, "New Arrivals", org.jellyfin.androidtv.R.string.jc_row_new_arrivals), it))
+		}
+	}
+	val middle = buildList {
 		seasonalJob.await().forEach { (row, items) ->
 			add(JellyCinemaStaticRow(if (row.icon.isNotBlank()) "${row.icon}  ${row.title}" else row.title, items))
 		}
 		val picks = picksJob.await()
 		if (picks.isNotEmpty()) add(JellyCinemaStaticRow(cfg.picksTitle ?: JellyCinemaSettings.text(org.jellyfin.androidtv.R.string.jc_row_picks, cfg.brandName ?: "Jelly Cinema"), picks))
 	}
+	JellyCinemaTopRows(head, middle)
 }
 
-/** The rows after Recently Added: Because You Watched, genres, Collections, Watch Again. */
+/** The rows after seasonal / Picks: Because You Watched, genres, Collections, Watch Again (above Recently Added). */
 suspend fun JellyCinemaRepository.loadDiscoverRows(user: UserDto): List<JellyCinemaStaticRow> = coroutineScope {
 	val cfg = config
 	val becauseJob = async { if (cfg.becauseRowCount <= 0) emptyList() else withTimeoutOrNull(12_000) { becauseYouWatched(cfg.becauseRowCount) }.orEmpty() }

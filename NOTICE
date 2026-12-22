@@ -22,6 +22,11 @@ Settings → About → Licenses):
 - Top 10 numbers: Archivo Black font (app/src/main/res/font/jc_rank.ttf), Copyright 2017 The Archivo
   Black Project Authors (https://github.com/Omnibus-Type/ArchivoBlack), SIL Open Font License 1.1
   (licenses/ArchivoBlack-OFL.txt).
+- Falling leaves in the seasonal effects (app/src/main/assets/seasonal/leaves-*.webp): leaf scans from
+  ambientCG (https://ambientcg.com) sets LeafSet007, 008, 011, 012, 027, 028 and 030, cut out and
+  resized. Creative Commons CC0 1.0 (public domain dedication).
+- Snow crystals in the seasonal effects (app/src/main/assets/seasonal/snow-crystals.webp): snowflake
+  photographs by Wilson A. Bentley (1865-1931), via Wikimedia Commons, background removed. Public domain.
 - app/src/main/res/raw/ayp_youtube_player.html: based on android-youtube-player by Pierfrancesco
   Soffritti, Apache License 2.0, modified as noted in the file.
 

@@ -142,4 +142,7 @@
     <string name="jc_privacy_caption">We don\'t collect any information about you</string>
     <string name="jc_privacy_text">Jelly Cinema TV has no ads, tracking or analytics, and no account with us. Your libraries and what you watch go only to your own Jellyfin server. Banner trailers from YouTube use YouTube\'s player, and crash reports go to your own server only if you choose to send them.</string>
     <string name="jc_privacy_scan">Scan with your phone to read the full policy</string>
+    <string name="jc_row_new_arrivals">New Arrivals</string>
+    <string name="jc_setting_new_arrivals">New Arrivals row</string>
+    <string name="jc_setting_new_arrivals_desc">The newest movies and shows from all your libraries</string>
 </resources>

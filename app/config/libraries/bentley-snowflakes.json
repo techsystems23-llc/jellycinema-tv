@@ -1,0 +1,15 @@
+{
+ "uniqueId": "jellycinema:bentley-snowflakes",
+ "artifactVersion": "",
+ "name": "Snowflake photographs (Wilson A. Bentley)",
+ "description": "The snowflake crystals in the seasonal effects",
+ "website": "https://commons.wikimedia.org/wiki/Category:Snowflakes_by_Wilson_Bentley",
+ "developers": [
+  {
+   "name": "Wilson A. Bentley"
+  }
+ ],
+ "licenses": [
+  "jc-public-domain"
+ ]
+}

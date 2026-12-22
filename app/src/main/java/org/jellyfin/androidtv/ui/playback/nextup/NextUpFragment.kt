@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -22,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +43,8 @@ import androidx.fragment.compose.content
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.jellycinema.PlayerOverlayStyle
+import org.jellyfin.androidtv.jellycinema.PlayerPillButton
 import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.preference.UserPreferences
 import org.jellyfin.androidtv.preference.constant.NEXTUP_TIMER_DISABLED
@@ -112,8 +118,14 @@ fun NextUpScreen(
 			)
 		}
 
-		// Overlay
-		NextUpOverlay(
+		// Overlay (Jelly Cinema: a frosted card in the bottom-right corner, playback.overlays)
+		val jellyCinemaStyle = koinInject<org.jellyfin.androidtv.jellycinema.JellyCinemaRepository>().config.playbackOverlays
+		if (jellyCinemaStyle) JellyCinemaNextUpCard(
+			item = requireNotNull(item),
+			watchFocusRequester = focusRequester,
+			onConfirm = { viewModel.playNext() },
+			onCancel = { viewModel.close() },
+		) else NextUpOverlay(
 			modifier = Modifier
 				.align(Alignment.BottomCenter)
 				.focusRequester(focusRequester),
@@ -124,7 +136,11 @@ fun NextUpScreen(
 	}
 
 	LaunchedEffect(focusRequester) {
-		focusRequester.requestFocus()
+		// the card slides in; try again for a moment while it lays out
+		repeat(10) {
+			if (runCatching { focusRequester.requestFocus() }.isSuccess) return@LaunchedEffect
+			kotlinx.coroutines.delay(50)
+		}
 	}
 }
 
@@ -229,6 +245,101 @@ fun NextUpOverlay(
 						},
 				) {
 					Text(stringResource(R.string.watch_now))
+				}
+			}
+		}
+	}
+}
+
+/**
+ * Jelly Cinema Up Next (playback.overlays): the next episode on a frosted dark card in the bottom-right corner,
+ * sliding up and fading in like the web version. Watch Now counts down (it fills up) unless the timer is off;
+ * moving off it stops the countdown, the same as Jellyfin's own screen.
+ */
+@Composable
+fun JellyCinemaNextUpCard(
+	item: NextUpItemData,
+	watchFocusRequester: FocusRequester,
+	onConfirm: () -> Unit,
+	onCancel: () -> Unit,
+) = ProvideTextStyle(JellyfinTheme.typography.default.copy(color = Color.White)) {
+	val api = koinInject<ApiClient>()
+	val userPreferences = koinInject<UserPreferences>()
+	val confirmTimer = remember { Animatable(0f) }
+	LaunchedEffect(item) {
+		val durationMillis = userPreferences[UserPreferences.nextUpTimeout]
+		if (durationMillis == NEXTUP_TIMER_DISABLED) {
+			confirmTimer.snapTo(0f)
+		} else {
+			withContext(FixedMotionDurationScale) {
+				confirmTimer.animateTo(1f, tween(durationMillis = durationMillis, easing = LinearEasing))
+			}
+			onConfirm()
+		}
+	}
+
+	val shown = remember { androidx.compose.animation.core.MutableTransitionState(false) }.apply { targetState = true }
+	val slide = with(androidx.compose.ui.platform.LocalDensity.current) { 20.dp.roundToPx() }
+	val coroutineScope = rememberCoroutineScope()
+	var watchHadFocus by remember { androidx.compose.runtime.mutableStateOf(false) }
+	androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+		androidx.compose.animation.AnimatedVisibility(
+			visibleState = shown,
+			modifier = Modifier
+				.align(Alignment.BottomEnd)
+				.padding(end = maxWidth * PlayerOverlayStyle.sideInset, bottom = maxHeight * PlayerOverlayStyle.bottomInset),
+			enter = PlayerOverlayStyle.enter(slide),
+		) {
+			Row(
+				horizontalArrangement = Arrangement.spacedBy(16.dp),
+				verticalAlignment = Alignment.CenterVertically,
+				modifier = Modifier
+					.widthIn(max = 560.dp)
+					.then(with(PlayerOverlayStyle) { Modifier.frosted(cardShape) })
+					.padding(16.dp),
+			) {
+				item.thumbnail?.let { thumbnail ->
+					AsyncImage(
+						modifier = Modifier
+							.height(96.dp)
+							.aspectRatio(thumbnail.aspectRatio ?: (16f / 9f))
+							.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
+						url = thumbnail.getUrl(api),
+						blurHash = thumbnail.blurHash,
+						aspectRatio = thumbnail.aspectRatio ?: (16f / 9f),
+					)
+				}
+				Column {
+					Text(
+						text = stringResource(R.string.lbl_next_up),
+						style = LocalTextStyle.current.copy(fontSize = 13.sp, color = Color.White.copy(alpha = 0.7f)),
+					)
+					Spacer(Modifier.height(2.dp))
+					Text(
+						text = item.title,
+						style = LocalTextStyle.current.copy(fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+						overflow = TextOverflow.Ellipsis,
+						maxLines = 2,
+					)
+					Spacer(Modifier.height(12.dp))
+					Row(
+						horizontalArrangement = Arrangement.spacedBy(10.dp),
+						modifier = Modifier.focusGroup(),
+					) {
+						PlayerPillButton(
+							text = stringResource(R.string.watch_now),
+							progress = confirmTimer.value,
+							onClick = onConfirm,
+							modifier = Modifier
+								.focusRequester(watchFocusRequester)
+								.onFocusChanged { state ->
+									// moving off Watch Now stops the countdown
+									if (state.isFocused) watchHadFocus = true
+									else if (watchHadFocus) coroutineScope.launch { confirmTimer.snapTo(0f) }
+								},
+						)
+						PlayerPillButton(text = stringResource(R.string.btn_cancel), onClick = onCancel)
+					}
 				}
 			}
 		}

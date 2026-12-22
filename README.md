@@ -67,7 +67,7 @@ signed-in person is allowed to watch.
 You need a TV or streaming box with Android TV or Google TV (Android 7.0 or newer) and a
 [Jellyfin](https://jellyfin.org) server with your own movies and shows.
 
-- **Google Play: $2.99, one time.** [Get it on Google Play](https://play.google.com/store/apps/details?id=com.techsystems23.jellycinema).
+- **Google Play: $0.99, one time.** [Get it on Google Play](https://play.google.com/store/apps/details?id=com.techsystems23.jellycinema).
   The price is a convenience fee for installing and updating through Google Play. It's the same app, with no
   extra features.
 - **Free from GitHub.** Download `jellycinema-tv.apk` from the

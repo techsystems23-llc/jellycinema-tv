@@ -1,6 +1,6 @@
 Jelly Cinema turns your own Jellyfin server into a living-room cinema on Android TV and Google TV.
 
-About the price: the $2.99 is a convenience fee for installing and updating the app through Google Play. It doesn't buy extra features. The same app is free on GitHub: github.com/techsystems23-llc/jellycinema-tv
+About the price: the $0.99 is a convenience fee for installing and updating the app through Google Play. It doesn't buy extra features. The same app is free on GitHub: github.com/techsystems23-llc/jellycinema-tv
 
 • A big banner with each title's logo, rating and story, and its trailer playing quietly behind it
 • Theater Mode: leave the remote alone and the banner fills the screen

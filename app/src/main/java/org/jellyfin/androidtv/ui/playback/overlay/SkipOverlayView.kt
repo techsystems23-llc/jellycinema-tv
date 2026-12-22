@@ -6,6 +6,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import org.jellyfin.androidtv.jellycinema.JellyCinemaTheme
+import org.jellyfin.androidtv.jellycinema.PlayerOverlayStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -40,6 +48,11 @@ import kotlin.time.Duration.Companion.milliseconds
 fun SkipOverlayComposable(
 	visible: Boolean,
 ) {
+	val jellyCinemaStyle = org.koin.compose.koinInject<org.jellyfin.androidtv.jellycinema.JellyCinemaRepository>().config.playbackOverlays
+	if (jellyCinemaStyle) {
+		JellyCinemaSkipOverlay(visible)
+		return
+	}
 	Box(
 		contentAlignment = Alignment.BottomEnd,
 		modifier = Modifier
@@ -63,6 +76,54 @@ fun SkipOverlayComposable(
 					text = stringResource(R.string.segment_action_skip),
 					color = colorResource(R.color.button_default_normal_text),
 					fontSize = 18.sp,
+				)
+			}
+		}
+	}
+}
+
+/**
+ * Jelly Cinema Skip (playback.overlays): a frosted dark pill in the bottom-right corner that slides up and fades
+ * in, like the web version. OK on the remote skips, so it is drawn highlighted: white ring, red OK sign.
+ */
+@Composable
+private fun JellyCinemaSkipOverlay(visible: Boolean) {
+	val density = androidx.compose.ui.platform.LocalDensity.current
+	val slide = with(density) { 18.dp.roundToPx() }
+	androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+		AnimatedVisibility(
+			visible = visible,
+			modifier = Modifier
+				.align(Alignment.BottomEnd)
+				.padding(end = maxWidth * PlayerOverlayStyle.sideInset, bottom = maxHeight * PlayerOverlayStyle.bottomInset),
+			enter = PlayerOverlayStyle.enter(slide),
+			exit = PlayerOverlayStyle.exit(slide),
+		) {
+			Row(
+				modifier = Modifier
+					.clip(PlayerOverlayStyle.pill)
+					.background(PlayerOverlayStyle.card)
+					.border(2.dp, Color.White, PlayerOverlayStyle.pill)
+					.padding(start = 10.dp, end = 22.dp, top = 9.dp, bottom = 9.dp),
+				horizontalArrangement = Arrangement.spacedBy(10.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Box(
+					modifier = Modifier.size(28.dp).clip(CircleShape).background(JellyCinemaTheme.accent),
+					contentAlignment = Alignment.Center,
+				) {
+					Icon(
+						imageVector = ImageVector.vectorResource(R.drawable.ic_control_select),
+						contentDescription = null,
+						tint = Color.White,
+						modifier = Modifier.size(16.dp),
+					)
+				}
+				Text(
+					text = stringResource(R.string.segment_action_skip),
+					color = Color.White,
+					fontSize = 17.sp,
+					fontWeight = FontWeight.Bold,
 				)
 			}
 		}

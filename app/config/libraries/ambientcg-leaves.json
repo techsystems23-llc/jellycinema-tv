@@ -1,0 +1,15 @@
+{
+ "uniqueId": "jellycinema:ambientcg-leaves",
+ "artifactVersion": "",
+ "name": "Leaf scans (ambientCG)",
+ "description": "The falling leaves in the seasonal effects",
+ "website": "https://ambientcg.com",
+ "developers": [
+  {
+   "name": "ambientCG"
+  }
+ ],
+ "licenses": [
+  "jc-cc0"
+ ]
+}

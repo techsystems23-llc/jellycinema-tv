@@ -85,8 +85,22 @@ class HomeFragment : Fragment() {
 		// the banner only shrinks once the person is really browsing the rows (not the start-up focus)
 		val keys by heroState.keys.collectAsState()
 		val browsing = rowsFocused && keys > 0
+		// Going down the rows, the banner keeps shrinking so at least two rows of posters fit, but never below
+		// 30% of the screen (same as the web version's shrinking banner). banner.shrink = false: one smaller size.
+		val rowIndex by heroState.rowIndex.collectAsState()
+		val screenHeight = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+		val pinnedHeight = 244.dp
+		val smallestHeight = (screenHeight * 0.30f).coerceAtMost(pinnedHeight)
+		val browseHeight = when {
+			!cfg.bannerShrink -> 140.dp
+			rowIndex <= 0 -> androidx.compose.ui.unit.lerp(pinnedHeight, smallestHeight, 0.5f)
+			else -> smallestHeight
+		}
 		val heroHeight by androidx.compose.animation.core.animateDpAsState(
-			when { theater -> 400.dp; browsing -> 140.dp; else -> 244.dp }, tween(350), label = "hero-height")
+			when { theater -> 400.dp; browsing -> browseHeight; else -> pinnedHeight },
+			tween(350, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)),
+			label = "hero-height",
+		)
 
 		// First focus: the remote works straight away (rows get focus at once); when the banner's titles
 		// arrive, Play takes over, unless the person has already started pressing buttons.

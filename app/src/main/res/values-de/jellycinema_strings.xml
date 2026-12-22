@@ -128,4 +128,7 @@
     <string name="jc_privacy_caption">Wir erfassen keine Daten über dich</string>
     <string name="jc_privacy_text">Jelly Cinema TV hat keine Werbung, kein Tracking und keine Analysen, und du brauchst kein Konto bei uns. Deine Mediatheken und was du ansiehst gehen nur an deinen eigenen Jellyfin-Server. Trailer von YouTube nutzen den YouTube-Player, und Absturzberichte gehen nur an deinen Server, wenn du sie senden möchtest.</string>
     <string name="jc_privacy_scan">Mit dem Handy scannen, um die vollständige Erklärung zu lesen</string>
+    <string name="jc_row_new_arrivals">Neu hinzugefügt</string>
+    <string name="jc_setting_new_arrivals">„Neu hinzugefügt“-Reihe</string>
+    <string name="jc_setting_new_arrivals_desc">Die neuesten Filme und Serien aus all deinen Bibliotheken</string>
 </resources>

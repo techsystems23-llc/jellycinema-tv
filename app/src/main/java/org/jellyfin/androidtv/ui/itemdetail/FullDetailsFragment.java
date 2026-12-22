@@ -782,6 +782,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             }
         });
 
+        mResumeButton.setPrimary(true);
         if (BaseItemExtensionsKt.canPlay(baseItem)) {
             mDetailsOverviewRow.addAction(mResumeButton);
             boolean isSeries = baseItem.getType() == BaseItemKind.SERIES;
@@ -793,6 +794,7 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
                     play(mBaseItem, 0, false);
                 }
             });
+            playButton.setPrimary(true);
             mDetailsOverviewRow.addAction(playButton);
 
             if (isSeries && !isStarted) {

@@ -1,5 +1,6 @@
 package org.jellyfin.androidtv.ui.presentation
 
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.leanback.widget.RowPresenter
@@ -42,12 +43,51 @@ class MyDetailsOverviewRowPresenter(
 				binding.fdGenreRow.isVisible = false
 			}
 
+			// Jelly Cinema look on movie and show pages (detail.polish): rounded poster and buttons
+			val polish = runCatching {
+				org.koin.java.KoinJavaComponent.get<org.jellyfin.androidtv.jellycinema.JellyCinemaRepository>(
+					org.jellyfin.androidtv.jellycinema.JellyCinemaRepository::class.java
+				).config.detailPolish
+			}.getOrDefault(true)
+			if (polish) {
+				val radius = 16f * view.resources.displayMetrics.density
+				binding.mainImage.outlineProvider = object : android.view.ViewOutlineProvider() {
+					override fun getOutline(v: View, outline: android.graphics.Outline) =
+						outline.setRoundRect(0, 0, v.width, v.height, radius)
+				}
+				binding.mainImage.clipToOutline = true
+			}
+
 			binding.fdButtonRow.removeAllViews()
 			for (button in row.actions) {
 				val parent = button.parent
 				if (parent is ViewGroup) parent.removeView(button)
 
+				if (polish) button.applyJellyCinemaStyle()
 				binding.fdButtonRow.addView(button)
+			}
+			if (polish) {
+				// room for the red ring and the slight grow on the highlighted button: the row and the views
+				// around it must not cut it off
+				val pad = (6 * view.resources.displayMetrics.density).toInt()
+				binding.fdButtonRow.setPaddingRelative(0, pad, pad, pad)
+				// a gap between the buttons, so a highlighted button's ring never touches the next one
+				val gap = (10 * view.resources.displayMetrics.density).toInt()
+				for (i in 0 until binding.fdButtonRow.childCount) {
+					val child = binding.fdButtonRow.getChildAt(i)
+					val lp = (child.layoutParams as? android.widget.LinearLayout.LayoutParams)
+						?: android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+					lp.marginEnd = gap
+					lp.gravity = android.view.Gravity.TOP
+					child.layoutParams = lp
+				}
+				var v: View? = binding.fdButtonRow
+				while (v is ViewGroup) {
+					v.clipChildren = false
+					v.clipToPadding = false
+					if (v === view) break
+					v = v.parent as? View
+				}
 			}
 		}
 
